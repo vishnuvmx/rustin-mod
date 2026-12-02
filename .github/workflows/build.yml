@@ -1,0 +1,88 @@
+# Multi-platform reproducible build for Rustin:
+# 1. Compiles and tests rustin-core natively on Windows x86_64, Linux x86_64, and macOS aarch64.
+# 2. Packages all native libraries into one universal Fabric mod JAR on JDK 25.
+
+name: build
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-natives:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            classifier: windows-x86_64
+            lib: rustin_core.dll
+          - os: ubuntu-24.04
+            classifier: linux-x86_64
+            lib: librustin_core.so
+          - os: macos-latest
+            classifier: macos-aarch64
+            lib: librustin_core.dylib
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v6
+
+      - name: test rustin-core
+        working-directory: native
+        run: cargo test
+
+      - name: build rustin-core (release)
+        working-directory: native
+        run: cargo build --release
+
+      - name: stage native artifact
+        shell: bash
+        run: |
+          mkdir -p "staged-natives/${{ matrix.classifier }}"
+          cp "native/target/release/${{ matrix.lib }}" "staged-natives/${{ matrix.classifier }}/${{ matrix.lib }}"
+
+      - name: upload native binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.classifier }}
+          path: staged-natives/
+
+  package-mod:
+    needs: build-natives
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v6
+
+      - name: download all native binaries
+        uses: actions/download-artifact@v6
+        with:
+          pattern: native-*
+          path: prebuilt-natives
+          merge-multiple: true
+
+      - name: list bundled natives
+        run: ls -laR prebuilt-natives
+
+      - name: validate gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: setup jdk 25
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+
+      - name: make gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: build universal mod jar
+        run: ./gradlew build -PrustinPrebuiltNativesDir="$PWD/prebuilt-natives"
+
+      - name: upload mod artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: rustin-mod-jars
+          path: build/libs/

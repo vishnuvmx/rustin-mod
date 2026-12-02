@@ -1,0 +1,9 @@
+[package]
+name = "rustin-core"
+version = "0.1.0"
+edition = "2024"
+description = "Native data-parallel rendering engine for Rustin (Minecraft 26.3 Vulkan)"
+
+[lib]
+name = "rustin_core"
+crate-type = ["cdylib", "rlib"]

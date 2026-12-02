@@ -1,0 +1,40 @@
+{
+	"schemaVersion": 1,
+	"id": "rustin",
+	"version": "${version}",
+	"name": "Rustin",
+	"description": "Hybrid Java/Rust rendering optimization mod for Minecraft Java 26.3 (Vulkan only).",
+	"authors": [
+		"lcvmx_",
+		"vmxmc"
+	],
+	"contact": {
+		"homepage": "https://github.com/vishnuvmx/rustin-mod",
+		"sources": "https://github.com/vishnuvmx/rustin-mod",
+		"issues": "https://github.com/vishnuvmx/rustin-mod/issues"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/rustin/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"main": [
+			"com.sihipz.rustin.Rustin"
+		],
+		"client": [
+			"com.sihipz.rustin.RustinClient"
+		],
+		"fabric-datagen": [
+			"com.sihipz.rustin.RustinDataGenerator"
+		]
+	},
+	"mixins": [
+		"rustin.mixins.json"
+	],
+	"accessWidener": "rustin.accesswidener",
+	"depends": {
+		"fabricloader": ">=0.19.0",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

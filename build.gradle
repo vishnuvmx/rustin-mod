@@ -1,0 +1,165 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'maven-publish'
+}
+
+repositories {
+	// Loom adds the essential maven repositories to download Minecraft and libraries automatically.
+}
+
+fabricApi {
+	configureDataGeneration {
+		client = true
+		modId = "rustin"
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+// --- Native Rust (rustin-core) build integration ---
+def osName = System.getProperty("os.name").toLowerCase(Locale.ROOT)
+def osArch = System.getProperty("os.arch").toLowerCase(Locale.ROOT)
+def nativeArch = (osArch.contains("aarch64") || osArch.contains("arm64")) ? "aarch64" : "x86_64"
+def isWindows = osName.contains("win")
+def isMac = osName.contains("mac") || osName.contains("darwin")
+def nativeClassifier = isWindows ? "windows-${nativeArch}" : (isMac ? "macos-${nativeArch}" : "linux-${nativeArch}")
+def nativeLibName = isWindows ? "rustin_core.dll" : (isMac ? "librustin_core.dylib" : "librustin_core.so")
+def rustDebug = project.findProperty("rustinDebugNative")?.toString()?.toBoolean() ?: false
+def rustProfileDir = rustDebug ? "debug" : "release"
+def rustToolchain = project.findProperty("rustinCargoToolchain")?.toString() ?: ""
+if (rustToolchain.isEmpty() && isWindows) {
+	// Fall back to installed GNU toolchain if MSVC link.exe is unavailable on PATH.
+	def hasLinkExe = System.getenv("PATH")?.split(File.pathSeparator)?.any { new File(it, "link.exe").isFile() } ?: false
+	if (!hasLinkExe) {
+		rustToolchain = "stable-x86_64-pc-windows-gnu"
+	}
+}
+
+def nativeWorkspaceDir = layout.projectDirectory.dir("native")
+def generatedNativesDir = layout.buildDirectory.dir("generated/natives")
+def prebuiltNativesPath = project.findProperty("rustinPrebuiltNativesDir")?.toString() ?: ""
+
+tasks.register("buildRustNative", Exec) {
+	group = "build"
+	description = "Builds the rustin-core native shared library with Cargo."
+	onlyIf { prebuiltNativesPath.isEmpty() }
+	workingDir = nativeWorkspaceDir.asFile
+
+	def cmd = ["cargo"]
+	if (!rustToolchain.isEmpty()) {
+		cmd.add("+${rustToolchain}")
+	}
+	cmd.add("build")
+	if (!rustDebug) {
+		cmd.add("--release")
+	}
+	commandLine(cmd)
+
+	inputs.file(nativeWorkspaceDir.file("Cargo.toml"))
+	inputs.file(nativeWorkspaceDir.file("rustin-core/Cargo.toml"))
+	inputs.dir(nativeWorkspaceDir.dir("rustin-core/src"))
+	outputs.file(nativeWorkspaceDir.file("target/${rustProfileDir}/${nativeLibName}"))
+}
+
+def stageRustNative = tasks.register("stageRustNative", Sync) {
+	group = "build"
+	description = "Copies compiled rustin-core native library(s) into generated resources."
+	into(generatedNativesDir)
+	if (!prebuiltNativesPath.isEmpty()) {
+		from(file(prebuiltNativesPath)) {
+			into("natives")
+		}
+	} else {
+		dependsOn(tasks.named("buildRustNative"))
+		from(nativeWorkspaceDir.file("target/${rustProfileDir}/${nativeLibName}")) {
+			into("natives/${nativeClassifier}")
+		}
+	}
+}
+
+sourceSets {
+	main {
+		resources {
+			srcDir(stageRustNative)
+		}
+	}
+}
+
+tasks.named("processResources") {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+def rustinAotRecord = project.findProperty("rustinAotRecord")?.toString()?.toBoolean() ?: false
+def rustinAotUse = project.findProperty("rustinAotUse")?.toString()?.toBoolean() ?: false
+
+loom {
+	accessWidenerPath = file("src/main/resources/rustin.accesswidener")
+	runs {
+		client {
+			vmArgs("--enable-native-access=ALL-UNNAMED")
+			if (rustinAotRecord) {
+				vmArgs("-XX:AOTCacheOutput=rustin-dev.aot")
+			} else if (rustinAotUse) {
+				vmArgs("-XX:AOTCache=rustin-dev.aot")
+			}
+		}
+	}
+}
+
+tasks.register("parityDiff", JavaExec) {
+	group = "verification"
+	description = "Compares two screenshots using rustin_diff_rgba (-Pbaseline=a.png -Pcandidate=b.png [-PdiffOut=diff.png] [-Ptolerance=2] [-PmaxExceedPct=0.5])."
+	dependsOn(tasks.named("classes"))
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = "com.sihipz.rustin.parity.ParityDiffCli"
+	jvmArgs("--enable-native-access=ALL-UNNAMED")
+
+	def baseline = project.findProperty("baseline")?.toString() ?: ""
+	def candidate = project.findProperty("candidate")?.toString() ?: ""
+	def diffOut = project.findProperty("diffOut")?.toString() ?: ""
+	def tolerance = project.findProperty("tolerance")?.toString() ?: "2"
+	def maxExceedPct = project.findProperty("maxExceedPct")?.toString() ?: "0.5"
+	if (!baseline.isEmpty() && !candidate.isEmpty()) {
+		args(baseline, candidate, diffOut, tolerance, maxExceedPct)
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName" }
+	}
+}
+
+publishing {
+	publications {
+		create("mavenJava", MavenPublication) {
+			from components.java
+		}
+	}
+
+	repositories {
+	}
+}

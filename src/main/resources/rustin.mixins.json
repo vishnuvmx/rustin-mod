@@ -1,0 +1,36 @@
+{
+	"required": true,
+	"package": "com.sihipz.rustin.mixin",
+	"plugin": "com.sihipz.rustin.mixin.RustinMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"RenderSystemMixin",
+		"MinecraftMixin",
+		"SectionCompilerMixin",
+		"VisibilitySetAccessor",
+		"FrustumAccessor",
+		"VisGraphMixin",
+		"OctreeMixin",
+		"SectionOcclusionGraphMixin",
+		"LightmapMixin",
+		"BlockModelLighterCacheMixin",
+		"ModelBlockRendererMixin",
+		"VulkanRenderPassMixin",
+		"CloudRendererMixin",
+		"ShadowFeatureRendererMixin",
+		"PostChainMixin",
+		"DataFixersMixin",
+		"BootstrapMixin",
+		"FilePackResourcesMixin",
+		"PathPackResourcesMixin",
+		"ReloadableResourceManagerMixin",
+		"MinecraftServerMixin",
+		"ServerChunkCacheMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

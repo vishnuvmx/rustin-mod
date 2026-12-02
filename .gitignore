@@ -1,0 +1,42 @@
+# gradle
+.gradle/
+build/
+out/
+classes/
+
+# ide
+*.launch
+.idea/
+*.iml
+*.ipr
+*.iws
+.settings/
+.vscode/
+bin/
+.classpath
+.project
+
+# os
+*.DS_Store
+Thumbs.db
+
+# fabric / runtime
+run/
+*.aot
+rustin-benchmarks/
+rustin-parity/
+rustin-cache/
+
+# java
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr
+
+# rust & native artifacts
+native/target/
+staged-natives/
+prebuilt-natives/
+*.dll
+*.so
+*.dylib
