@@ -1,12 +1,18 @@
 # Multi-platform reproducible build for Rustin:
 # 1. Compiles and tests rustin-core natively on Windows x86_64, Linux x86_64, and macOS aarch64.
 # 2. Packages all native libraries into one universal Fabric mod JAR on JDK 25.
+# 3. Logs SHA-256 checksums and attaches the exact JAR + SHA256SUMS.txt to GitHub Releases on v* tags.
 
 name: build
 on:
   pull_request:
   push:
+    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-natives:
@@ -37,11 +43,12 @@ jobs:
         working-directory: native
         run: cargo build --release
 
-      - name: stage native artifact
+      - name: stage native artifact and print checksum
         shell: bash
         run: |
           mkdir -p "staged-natives/${{ matrix.classifier }}"
           cp "native/target/release/${{ matrix.lib }}" "staged-natives/${{ matrix.classifier }}/${{ matrix.lib }}"
+          sha256sum "staged-natives/${{ matrix.classifier }}/${{ matrix.lib }}"
 
       - name: upload native binary
         uses: actions/upload-artifact@v7
@@ -63,8 +70,10 @@ jobs:
           path: prebuilt-natives
           merge-multiple: true
 
-      - name: list bundled natives
-        run: ls -laR prebuilt-natives
+      - name: list bundled natives and checksums
+        run: |
+          ls -laR prebuilt-natives
+          find prebuilt-natives -type f | sort | xargs sha256sum
 
       - name: validate gradle wrapper
         uses: gradle/actions/wrapper-validation@v6
@@ -81,8 +90,21 @@ jobs:
       - name: build universal mod jar
         run: ./gradlew build -PrustinPrebuiltNativesDir="$PWD/prebuilt-natives"
 
+      - name: generate SHA256SUMS.txt
+        run: |
+          sha256sum build/libs/*.jar prebuilt-natives/*/* | tee build/libs/SHA256SUMS.txt
+
       - name: upload mod artifacts
         uses: actions/upload-artifact@v7
         with:
           name: rustin-mod-jars
           path: build/libs/
+
+      - name: publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/libs/rustin-*.jar
+            build/libs/SHA256SUMS.txt
+          generate_release_notes: true
